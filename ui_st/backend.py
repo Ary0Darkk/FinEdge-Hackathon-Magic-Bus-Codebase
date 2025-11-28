@@ -11,7 +11,7 @@ from langchain_core.tools import tool
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 import sqlite3
-import json
+import numpy as np
 import pandas as pd
 from datetime import date
 
@@ -37,61 +37,66 @@ model = model_call()
 
 # amount donated in given date range
 @tool
-def sum_in_daterange(
-    start_date: str,
-    end_date: str,
-):
-    """Calculate the amount donated over an given date range."""
-    
+def sum_in_daterange(start_date: str, end_date: str):
+    """Calculate the amount donated over a given date range."""
     csv_path="raw_data/donation_records.csv"
     date_col="donation_date"
     sum_col="donation_amount"
-    
-    # read csv
+
     df = pd.read_csv(csv_path)
-
-    # parse date column to datetime
     df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
-
-    # make sure sum column is numeric
     df[sum_col] = pd.to_numeric(df[sum_col], errors="coerce")
 
-    # filter by date range
     mask = (df[date_col] >= start_date) & (df[date_col] <= end_date)
-    filtered = df.loc[mask]
+    total_sum = df.loc[mask, sum_col].sum()
 
-    # sum (missing dates don't matter; only existing rows are summed)
-    total_sum = filtered[sum_col].sum()
+    # return structured output
+    return {
+        "tool": "sum_in_daterange",
+        "start_date": start_date,
+        "end_date": end_date,
+        "total_sum": float(total_sum),
+    }
 
-    return total_sum
 
-# counts the number of donors for given date range
 @tool
-def count_donors_in_range(
-    start_date,
-    end_date,
-):
-    """
-    Count unique donors within a specific date range.
-    """
-    
-    csv_path = "raw_data/donation_records.csv" 
-    donor_col = "donor_id"
+def count_donors_in_range(start_date: str, end_date: str):
+    """Return unique donors (id + name) within a specific date range."""
+    csv_path = "raw_data/donation_records.csv"
+    donor_id_col = "donor_id"
     date_col = "donation_date"
-    
-    df = pd.read_csv(csv_path)
 
-    # Parse dates safely
+    df = pd.read_csv(csv_path)
     df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
 
-    # Filter by range (inclusive)
+    possible_name_cols = ["donor_name", "name", "donor_full_name"]
+    name_col = next((c for c in possible_name_cols if c in df.columns), None)
+
     mask = (df[date_col] >= start_date) & (df[date_col] <= end_date)
-    filtered = df.loc[mask]
 
-    # Count unique donors (ignores NaN donors automatically)
-    unique_donors = filtered[donor_col].nunique()
+    cols = [donor_id_col]
+    if name_col:
+        cols.append(name_col)
 
-    return unique_donors
+    # ✅ copy here avoids SettingWithCopyWarning
+    filtered = df.loc[mask, cols].copy()
+    filtered = filtered.dropna(subset=[donor_id_col])
+
+    unique_df = filtered.drop_duplicates(subset=[donor_id_col]).copy()
+
+    # ✅ safe assignments on owned dataframe
+    unique_df[donor_id_col] = unique_df[donor_id_col].astype(str)
+    if name_col:
+        unique_df[name_col] = unique_df[name_col].astype(str)
+
+    donors = unique_df.to_dict(orient="records")
+
+    return {
+        "start_date": start_date,
+        "end_date": end_date,
+        "donor_name_col": name_col,
+        "unique_donors": donors
+    }
 
 
 
