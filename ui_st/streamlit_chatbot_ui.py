@@ -37,7 +37,8 @@ if "chat_threads" not in st.session_state:
 add_thread(st.session_state["thread_id"])
 
 # ============================ Sidebar ============================
-st.sidebar.title("LangGraph Chatbot")
+st.sidebar.title("Magic Bus AI")
+st.sidebar.image("ui_st\magic_bus_logo.jpg",width=130)
 
 if st.sidebar.button("New Chat"):
     reset_chat()
